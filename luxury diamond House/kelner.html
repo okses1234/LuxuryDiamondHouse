@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>LDH - KELNER</title>
+    <style>
+        :root { --gold: #D4AF37; --diamond: #00BFFF; --bg: #0f0f0f; --card: #1a1a1a; --ready: #2ecc71; --wait: #f1c40f; }
+        body { background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header { background: black; border-bottom: 2px solid var(--gold); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .main-layout { display: flex; padding: 10px; gap: 10px; flex: 1; overflow: hidden; }
+        .column { background: var(--card); border-radius: 8px; border: 1px solid #333; display: flex; flex-direction: column; padding: 12px; overflow-y: auto; }
+        #staff-col { flex: 0.7; font-size: 11px; background: #0a0a0a; }
+        #menu-col { flex: 2; }
+        #order-col { flex: 1.2; border: 1px solid var(--gold); }
+        #monitor-col { flex: 1.2; background: #050505; }
+        h3 { color: var(--gold); margin: 0 0 10px 0; border-bottom: 1px solid #444; font-size: 13px; text-transform: uppercase; }
+        .menu-cat { color: var(--diamond); font-size: 11px; margin-top: 12px; font-weight: bold; border-left: 3px solid var(--diamond); padding-left: 7px; background: rgba(0, 191, 255, 0.05); }
+        .item { display: flex; justify-content: space-between; padding: 6px; border-bottom: 1px solid #222; font-size: 12px; align-items: center; }
+        .btn-add { background: var(--gold); border: none; padding: 3px 10px; cursor: pointer; font-weight: bold; border-radius: 3px; }
+        .status-card { background: #222; margin-bottom: 10px; padding: 10px; border-radius: 6px; border-left: 5px solid #444; position: relative; }
+        .status-card.ready { border-left-color: var(--ready); background: #1a2a1a; }
+        .cash-tag { position: absolute; top: 8px; right: 8px; color: var(--gold); font-weight: bold; font-size: 18px; text-shadow: 2px 2px 2px black; }
+        .btn-action { width: 100%; padding: 10px; margin-top: 5px; border: none; font-weight: bold; cursor: pointer; border-radius: 4px; }
+        input, select, textarea { width: 100%; margin: 4px 0; padding: 8px; background: #222; border: 1px solid #444; color: white; box-sizing: border-box; }
+        #login-overlay { position: fixed; inset: 0; background: black; z-index: 100; display: flex; justify-content: center; align-items: center; }
+    </style>
+</head>
+<body>
+
+<div id="login-overlay">
+    <div style="background:#111; padding:30px; border:2px solid var(--gold); border-radius:15px; width:300px; text-align:center;">
+        <h2 style="color: var(--gold);">DIAMOND HOUSE</h2>
+        <input type="text" id="user-nick" placeholder="Nick / Admin">
+        <input type="password" id="user-pass" placeholder="Hasło">
+        <button onclick="handleAuth('login')" style="width:100%; padding:10px; margin-top:10px; background:var(--gold); border:none; cursor:pointer; font-weight:bold;">ZALOGUJ</button>
+        <button onclick="handleAuth('register')" style="background:none; color:gray; border:none; cursor:pointer; margin-top:10px; font-size:11px;">REJESTRACJA KONTA</button>
+    </div>
+</div>
+
+<div class="header">
+    <h2 style="margin:0;">💎 KELNER: <span id="display-name" style="color:var(--gold)">...</span></h2>
+</div>
+
+<div class="main-layout">
+    <div class="column" id="staff-col">
+        <h3>PERSONEL ONLINE</h3>
+        <div id="staff-list"></div>
+    </div>
+    <div class="column" id="menu-col">
+        <h3>MENU</h3>
+        <div id="menu-content"></div>
+    </div>
+    <div class="column" id="order-col">
+        <h3>RACHUNEK</h3>
+        <input type="text" id="cust-nick" placeholder="Klient">
+        <input type="number" id="stolik" placeholder="Stół">
+        <select id="wysmazenie"><option>Standard</option><option>Surowy</option><option>Przypieczony</option></select>
+        <textarea id="uwagi" placeholder="Uwagi..."></textarea>
+        <div id="basket-list" style="min-height: 80px; border: 1px inset #333; padding: 5px; font-size:11px; background: #000; margin: 5px 0;"></div>
+        <div style="font-size: 18px; color: var(--gold); text-align: center;">SUMA: <span id="total-val">0</span> 💎</div>
+        <button class="btn-action" style="background:var(--diamond); color:black;" onclick="sendToKitchen()">WYŚLIJ DO KUCHNI</button>
+    </div>
+    <div class="column" id="monitor-col">
+        <h3>MOJE ZLECENIA</h3>
+        <div id="monitor-list"></div>
+    </div>
+</div>
+
+<script>
+    const fullMenu = {
+        "🥣 ZUPY (1 sztuka)": [["Zupa z Grzybów", 6], ["Zupa z Królika", 6], ["Zupa z Buraków", 6]],
+        "🥩 DANIA GŁÓWNE (1 sztuka)": [["Stek Prime", 6], ["Wołowina", 4], ["Pieczony Królik", 4], ["Kurczak Złoty", 4], ["Wieprzowina Królewska", 4], ["Łosoś Grillowany", 4], ["Dorsz Pieczony", 4]],
+        "🍞 DODATKI": [["Buraki (2 szt.)", 2], ["Arbuz (1 szt.)", 2], ["Chleb Wiejski (1 szt.)", 2], ["Placek Dyniowy (1 szt.)", 2], ["Ziemniaki (3 szt.)", 2], ["Ziemniaki Pieczone (2 szt.)", 2], ["Marchewki (3 szt.)", 2]],
+        "🍰 DESERY": [["Złote Jabłko", 10], ["Owoc Refrensu", 8], ["Ciasteczka (2 szt.)", 4], ["Jabłko (1 szt.)", 2], ["Miód (1 szt.)", 4]],
+        "🥤 NAPOJE": [["Woda", 2], ["Mleko", 2]],
+        "🍽️ ZESTAWY": [["💎 Zestaw Diamentowy", 24], ["🟡 Zestaw Złoty", 22], ["👑 Zestaw Królewski", 24], ["🐟 Zestaw Rybny", 20], ["🇵🇱 Polski Obiad", 20]]
+    };
+
+    let basket = []; let myName = ""; const bell = new Audio('https://www.myinstants.com/media/sounds/ding-sound-effect_2.mp3');
+
+    function handleAuth(mode) {
+        const nick = document.getElementById('user-nick').value.trim();
+        const pass = document.getElementById('user-pass').value;
+        let accounts = JSON.parse(localStorage.getItem('ldh_global_accounts') || '{"Admin":"kajtek"}');
+        
+        if(mode==='register') {
+            if(!nick || !pass) return alert("Wypełnij dane!");
+            accounts[nick]=pass; localStorage.setItem('ldh_global_accounts', JSON.stringify(accounts)); alert("Konto utworzone!");
+        } else {
+            if(accounts[nick] !== pass) return alert("Błędny nick lub hasło!");
+            myName=nick; document.getElementById('display-name').innerText=myName;
+            document.getElementById('login-overlay').style.display='none'; 
+            setInterval(sync, 1500); renderMenu();
+        }
+    }
+
+    function renderMenu() {
+        let html = "";
+        for(let cat in fullMenu) {
+            html += `<div class="menu-cat">${cat}</div>`;
+            fullMenu[cat].forEach(i => html += `<div class="item">${i[0]} <span>${i[1]}💎 <button class="btn-add" onclick="addItem('${i[0]}', ${i[1]})">+</button></span></div>`);
+        }
+        document.getElementById('menu-content').innerHTML = html;
+    }
+
+    function addItem(n, p) { basket.push({name:n, price:p, id:Date.now()+Math.random()}); renderBasket(); }
+    function renderBasket() {
+        let t=0; document.getElementById('basket-list').innerHTML = basket.map(i=>{t+=i.price; return `<div>${i.name} <span onclick="basket=basket.filter(x=>x.id!=${i.id});renderBasket();" style="color:red; cursor:pointer;">[X]</span></div>`}).join("");
+        document.getElementById('total-val').innerText=t;
+    }
+
+    function sync() {
+        let staff = JSON.parse(localStorage.getItem('staff_online') || "{}");
+        staff[myName] = {role: (myName === "Admin" ? "ADMIN" : "Kelner"), lastSeen: Date.now()};
+        localStorage.setItem('staff_online', JSON.stringify(staff));
+        
+        let sHtml = "";
+        for(let s in staff) { 
+            if(Date.now() - staff[s].lastSeen < 5000) {
+                sHtml += `<div style="padding:4px;"><span style="color:var(--gold)">●</span> ${s}</div>`;
+            }
+        }
+        document.getElementById('staff-list').innerHTML = sHtml;
+
+        const orders = JSON.parse(localStorage.getItem('restaurant_orders') || "[]");
+        let h = "";
+        orders.forEach(o => {
+            if(o.kelner === myName || o.status.includes("Gotowe") || o.status.includes("zapłatę")) {
+                const isReady = o.status === "🟢 Gotowe do odbioru";
+                const isWaitingCash = o.status === "🟡 Oczekiwanie na zapłatę";
+                
+                h += `<div class="status-card ${isReady ? 'ready' : ''}">
+                    ${isWaitingCash ? `<div class="cash-tag">${o.total} 💎</div>` : ''}
+                    <strong>Stół ${o.stolik} - ${o.nick}</strong><br>
+                    <small>Status: ${o.status}</small>
+                    ${isReady ? `<button class="btn-action" style="background:var(--wait)" onclick="updateRemote(${o.id}, '🟡 Oczekiwanie na zapłatę')">ZANIOSŁEM</button>` : ''}
+                    ${isWaitingCash ? `<button class="btn-action" style="background:var(--ready)" onclick="deleteOrder(${o.id})">ZAPŁACONE</button>` : ''}
+                    ${!isWaitingCash ? `<button onclick="reassignOrder(${o.id})" style="font-size:9px; margin-top:5px; background:none; color:gray; border:1px solid #444; cursor:pointer; width:100%;">PRZEKAŻ INNEMU KELNEROWI</button>` : ''}
+                </div>`;
+            }
+        });
+        document.getElementById('monitor-list').innerHTML = h;
+    }
+
+    function reassignOrder(id) {
+        let target = prompt("Wpisz nick kelnera:");
+        if(target) {
+            let o = JSON.parse(localStorage.getItem('restaurant_orders') || "[]");
+            let i = o.findIndex(x=>x.id===id);
+            if(i!==-1) { o[i].kelner = target; localStorage.setItem('restaurant_orders', JSON.stringify(o)); }
+        }
+    }
+
+    function sendToKitchen() {
+        if(!basket.length) return;
+        let o = JSON.parse(localStorage.getItem('restaurant_orders') || "[]");
+        o.push({ id:Date.now(), kelner:myName, nick:document.getElementById('cust-nick').value||"Gość", stolik:document.getElementById('stolik').value||"?", dania:basket.map(x=>x.name).join(", "), total:document.getElementById('total-val').innerText, status:"🟡 W kolejce", kucharz:null, notified:false, uwagi:document.getElementById('uwagi').value, wysm:document.getElementById('wysmazenie').value });
+        localStorage.setItem('restaurant_orders', JSON.stringify(o)); basket=[]; renderBasket();
+    }
+
+    function updateRemote(id, s) {
+        let o = JSON.parse(localStorage.getItem('restaurant_orders') || "[]");
+        let i = o.findIndex(x=>x.id===id); if(i!==-1) { o[i].status=s; localStorage.setItem('restaurant_orders', JSON.stringify(o)); }
+    }
+
+    function deleteOrder(id) {
+        let o = JSON.parse(localStorage.getItem('restaurant_orders') || "[]");
+        let orderToArchive = o.find(x => x.id === id);
+        if (orderToArchive) {
+            let archive = JSON.parse(localStorage.getItem('ldh_archive') || "[]");
+            archive.push(orderToArchive);
+            localStorage.setItem('ldh_archive', JSON.stringify(archive));
+            let currentRev = parseInt(localStorage.getItem('ldh_total_revenue') || "0");
+            localStorage.setItem('ldh_total_revenue', (currentRev + parseInt(orderToArchive.total)).toString());
+        }
+        localStorage.setItem('restaurant_orders', JSON.stringify(o.filter(x => x.id !== id)));
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'ldh_global_alert') {
+            const data = JSON.parse(e.newValue);
+            const div = document.createElement('div');
+            div.style = "position:fixed;inset:0;background:rgba(255,0,0,0.9);color:white;display:flex;justify-content:center;align-items:center;z-index:99999;text-align:center;padding:20px;";
+            div.innerHTML = `<div><h1>⚠️ WIADOMOŚĆ OD SZEFA</h1><p style="font-size:25px;">${data.text}</p><button onclick="this.parentElement.parentElement.remove()" style="padding:15px 30px; font-weight:bold; cursor:pointer;">ZROZUMIAŁEM</button></div>`;
+            document.body.appendChild(div);
+        }
+    });
+</script>
+</body>
+</html>
